@@ -19,16 +19,17 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 dossier = Path("outputs/graphs")
 
 #HYPERPARAMETERS
-n_hidden_layers = 5
-loss_regularisation_weight = 0
-loss_differential_equation_weight = 200
-loss_boundary_weight = 100
-loss_P_weight = 300
-n_nodes_per_layer = 15
-activation = nn.Tanh()
+n_hidden_layers = 3
+loss_regularisation_weight = 0.05
+loss_differential_equation_weight = 20
+loss_boundary_weight =  10
+loss_P_weight = 0 #Si l'activation de sortie impose P>0, pas besoin
+n_nodes_per_layer = 20
+activation_hidden = nn.Tanh()
+activation_output = nn.Softplus() #Softplus assure P>0 en sortie, plus besoin de loss sur le critère P<0
 
 #TRAINING PARAMETERS
-epochs = 1000
+epochs = 5000
 lr = 1e-3
 
 #LOSS FUNCTIONS
@@ -49,16 +50,19 @@ def H_function(model,X): #the fluid's height (adimensionalised)
     return H
 
 def loss_negative_pressure(model, X):
-    loss = torch.zeros((), device=DEVICE)
+    # loss = torch.zeros((), device=DEVICE)
 
-    P = model(X)
-    negative_index = P<0
+    # P = model(X)
+    # negative_index = P<0
 
-    if len(P[negative_index]):
+    # if len(P[negative_index]):
 
-        loss += torch.mean(P[negative_index])**2
+    #     loss += torch.mean(P[negative_index])**2
 
-    return loss
+   
+
+    return torch.zeros((), device=DEVICE)
+
 
 
 def physics_loss_function_cooling_1D(model, X):
@@ -114,7 +118,8 @@ pinn = Pinns_Reynolds(input_dim=1,output_dim=1,
                           epochs=epochs,
                           lr= lr,
                           loss_boundary = loss_boundary,
-                          activation_hidden_layer=activation,
+                          activation_hidden_layer=activation_hidden,
+                          activation_output= activation_output,
                           loss_P_penalization = loss_P_penalization_function,
                           loss_P_weight = loss_P_weight
                           )
@@ -125,16 +130,17 @@ pinn = Pinns_Reynolds(input_dim=1,output_dim=1,
 
 # CONSTANTS 
 Xa = -5
-Xb = 5
+X_right_end_domain  = 5
+Xb_guess = 0.9
 H0 = 1
 
 #BOUNDARY CONDITIONS
-X_bound = np.array([Xa,Xb]) 
+X_bound = np.array([Xa,Xb_guess]) 
 P_bound = np.array([0,0]) 
 boundary_conditions = X_bound,P_bound
 
-X_bound_deriv = np.array([])#normalisation, ici inutile car en 0
-P_bound_deriv = np.array([]) #normalisation
+X_bound_deriv = np.array([Xb_guess])#normalisation, ici inutile car en 0
+P_bound_deriv = np.array([0]) #normalisation
 boundary_conditions_derivatives = X_bound_deriv,P_bound_deriv
 
 
@@ -142,10 +148,10 @@ boundary_conditions_derivatives = X_bound_deriv,P_bound_deriv
 #rajouter seed 
 
 n_collocation_points = 30
-X_collocation = (Xa+(Xb-Xa)*torch.rand(n_collocation_points)).view(-1,1).requires_grad_(True).to(DEVICE)
+X_collocation = (Xa+(X_right_end_domain-Xa)*torch.rand(n_collocation_points)).view(-1,1).requires_grad_(True).to(DEVICE)
 
 #VISUALIZATION
-visualization = np.linspace(Xa,Xb,100)
+visualization = np.linspace(Xa,X_right_end_domain,100)
 
 #TRAINING AND COMPUTING THE LOSS
 if __name__ == "__main__": #on fait l'entrainement que si on le veut vraiment
@@ -156,7 +162,7 @@ PATH = "current_best_model"
 torch.save(pinn.state_dict(), PATH)
 
 
-x = np.linspace(Xa, Xb, 100)
+x = np.linspace(Xa, X_right_end_domain, 100)
 H0 = 1
 P_diff = solve_iterative(x, H0) 
 
@@ -177,7 +183,7 @@ plt.plot(x,P_diff,label = "Finite differences")
 plt.legend()
 plt.ylabel('Pressure')
 plt.xlabel('X')
-file_name = f"OUTPUT_{str(activation)}_{n_hidden_layers}hidden_{n_nodes_per_layer}n_nodes_per_layer_{loss_regularisation_weight}regu_{loss_differential_equation_weight}residual_{loss_boundary_weight}boudary_{loss_P_weight}loss_P_weight_{epochs}epoch_{lr}lr_{n_collocation_points}collocation.png"
+file_name = f"OUTPUT_{str(activation_hidden)}_{n_hidden_layers}hidden_{n_nodes_per_layer}n_nodes_per_layer_{loss_regularisation_weight}regu_{loss_differential_equation_weight}residual_{loss_boundary_weight}boudary_{loss_P_weight}loss_P_weight_{epochs}epoch_{lr}lr_{n_collocation_points}collocation.png"
 plt.savefig(file_name)
 
 

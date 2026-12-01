@@ -19,17 +19,18 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 dossier = Path("outputs/graphs")
 
 #HYPERPARAMETERS
-n_hidden_layers = 5
+n_hidden_layers = 3
 loss_regularisation_weight = 0
 loss_differential_equation_weight = 200
 loss_boundary_weight = 100
 loss_P_weight = 300
-loss_integral_weight = 10
+loss_integral_weight = 100
 n_nodes_per_layer = 15
 activation = nn.Tanh()
 
+
 #TRAINING PARAMETERS
-epochs =    5000
+epochs = 5000
 lr = 1e-3
 
 #LOSS FUNCTIONS
@@ -96,7 +97,7 @@ def boundary_condition_loss_function(model, boundary_conditions, boundary_condit
 
 def loss_integral_function(model, X):
 
-    charge = 10
+    charge = 1
     P = model(X)
     delta_X = X[:len(X)-1]-X[1:len(X)]
     Pk = P[:len(P)-1]
@@ -142,7 +143,7 @@ pinn = Pinns_Reynolds_Charge(input_dim=1,output_dim=1,
 
 # CONSTANTS 
 Xa = -5
-Xb = 5
+Xb = 0.67
 H0 = 1
 
 #BOUNDARY CONDITIONS

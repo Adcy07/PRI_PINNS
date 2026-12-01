@@ -13,7 +13,7 @@ def system_creation(x, H0):
     b = np.zeros(n)
 
    
-    A[0, 0] = 1
+    A[0, 0] = 1 #on impose la pression nulle aux bords du domaine
     A[n-1, n-1] = 1
 
     
