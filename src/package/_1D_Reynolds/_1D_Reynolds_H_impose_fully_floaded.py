@@ -1,7 +1,7 @@
 
-from pinns_creation.PINNS_Reynolds_H import Pinns_Reynolds
+from pinns_creation.PINNS_Reynolds_H_fully_floaded import Pinns_Reynolds
 from package._1D_Reynolds._1D_Reynolds_diff_finie import solve_iterative
-
+from package._1D_Reynolds.analytical_solution_1D import analytical_solution
 import functools
 import matplotlib.pyplot as plt
 import numpy as np
@@ -20,17 +20,14 @@ dossier = Path("outputs/graphs")
 
 #HYPERPARAMETERS
 n_hidden_layers = 3
-loss_regularisation_weight = 0.05
-loss_differential_equation_weight = 20
-loss_boundary_weight =  10
-loss_P_weight = 0 #Si l'activation de sortie impose P>0, pas besoin
-n_nodes_per_layer = 20
+n_nodes_per_layer = 25
 activation_hidden = nn.Tanh()
-activation_output = nn.Softplus() #Softplus assure P>0 en sortie, plus besoin de loss sur le critère P<0
+
 
 #TRAINING PARAMETERS
-epochs = 5000
-lr = 1e-3
+epochs = 12000
+lr = 1e-2
+alpha = 0.2 #alpha = 0 keep only the contribution of the new, alpha = 1 keep old contribution
 
 #LOSS FUNCTIONS
 
@@ -50,22 +47,11 @@ def H_function(model,X): #the fluid's height (adimensionalised)
     return H
 
 def loss_negative_pressure(model, X):
-    # loss = torch.zeros((), device=DEVICE)
-
-    # P = model(X)
-    # negative_index = P<0
-
-    # if len(P[negative_index]):
-
-    #     loss += torch.mean(P[negative_index])**2
-
-   
-
-    return torch.zeros((), device=DEVICE)
+    P = model(X)[:, 0]
+    return torch.mean(torch.relu(-P)**2) #On garde que les parties négatives
 
 
-
-def physics_loss_function_cooling_1D(model, X):
+def physics_loss_function(model, X):
     P = model(X)
 
     H = H_function(model,X)
@@ -74,7 +60,7 @@ def physics_loss_function_cooling_1D(model, X):
     righ_hand_side  = torch.autograd.grad(H, X, grad_outputs=torch.ones_like(H), create_graph=True)[0]
     residual  = left_hand_side- righ_hand_side
 
-    return torch.mean(residual**2)/len(X)
+    return torch.mean(residual**2)
 
 def boundary_condition_loss_function(model, boundary_conditions, boundary_conditions_first_derivative):
     loss = torch.zeros((), device=DEVICE)
@@ -86,21 +72,12 @@ def boundary_condition_loss_function(model, boundary_conditions, boundary_condit
         p_bc = torch.as_tensor(p_bc, dtype=torch.float32, device=DEVICE).reshape(-1, 1)
         loss = loss + torch.mean((model(x_bc) - p_bc) ** 2)
 
-    # Conditions sur dp/dx
-    x_d, dp_bc = boundary_conditions_first_derivative
-    if len(x_d) > 0:
-        x_d = torch.as_tensor(x_d, dtype=torch.float32, device=DEVICE).reshape(-1, 1).requires_grad_(True)
-        dp_bc = torch.as_tensor(dp_bc, dtype=torch.float32, device=DEVICE).reshape(-1, 1)
-        p_d = model(x_d)
-        dp_dx = torch.autograd.grad(p_d, x_d, grad_outputs=torch.ones_like(p_d), create_graph=True)[0]
-        loss = loss + torch.mean((dp_dx - dp_bc) ** 2)
-
     return loss
 
 #def analytical_solution_1D()
 
 
-loss_residual = physics_loss_function_cooling_1D
+loss_residual = physics_loss_function
 loss_regularisation = loss_regularisation_function 
 loss_boundary = boundary_condition_loss_function
 loss_P_penalization_function = loss_negative_pressure
@@ -110,18 +87,13 @@ loss_P_penalization_function = loss_negative_pressure
 pinn = Pinns_Reynolds(input_dim=1,output_dim=1,
                           n_hidden_layers=n_hidden_layers,
                           loss_residual_DE=loss_residual,
-                          loss_regularisation= loss_regularisation,
-                          loss_regularisation_weight=loss_regularisation_weight,
-                          loss_residual_DE_weight=loss_differential_equation_weight,
-                          loss_boundary_weight= loss_boundary_weight,
                           n_nodes_per_layer=n_nodes_per_layer,
                           epochs=epochs,
                           lr= lr,
                           loss_boundary = loss_boundary,
                           activation_hidden_layer=activation_hidden,
-                          activation_output= activation_output,
-                          loss_P_penalization = loss_P_penalization_function,
-                          loss_P_weight = loss_P_weight
+                          loss_P = loss_P_penalization_function,
+                          alpha = alpha
                           )
 
 
@@ -129,29 +101,31 @@ pinn = Pinns_Reynolds(input_dim=1,output_dim=1,
 
 
 # CONSTANTS 
-Xa = -5
-X_right_end_domain  = 5
-Xb_guess = 0.9
+Hb = 1.226 #issue d'une résolution newton raphson pour xa = -infini
+Xa = -20
+Xb  = np.sqrt(2*(Hb-1))
+
 H0 = 1
 
 #BOUNDARY CONDITIONS
-X_bound = np.array([Xa,Xb_guess]) 
+X_bound = np.array([Xa,Xb]) 
 P_bound = np.array([0,0]) 
 boundary_conditions = X_bound,P_bound
 
-X_bound_deriv = np.array([Xb_guess])#normalisation, ici inutile car en 0
-P_bound_deriv = np.array([0]) #normalisation
+X_bound_deriv = np.array([])#normalisation, ici inutile car en 0
+P_bound_deriv = np.array([]) #normalisation
 boundary_conditions_derivatives = X_bound_deriv,P_bound_deriv
 
 
 #COLLOCATION POINTS
 #rajouter seed 
 
-n_collocation_points = 30
-X_collocation = (Xa+(X_right_end_domain-Xa)*torch.rand(n_collocation_points)).view(-1,1).requires_grad_(True).to(DEVICE)
+densite_collocation = 10 #en point par unité d'abcisse X 
+n_collocation_points = int((Xb-Xa)*densite_collocation)
+X_collocation = (Xa+(Xb-Xa)*torch.rand(n_collocation_points)).view(-1,1).requires_grad_(True).to(DEVICE)
 
 #VISUALIZATION
-visualization = np.linspace(Xa,X_right_end_domain,100)
+visualization = np.linspace(Xa,Xb,100)
 
 #TRAINING AND COMPUTING THE LOSS
 if __name__ == "__main__": #on fait l'entrainement que si on le veut vraiment
@@ -162,28 +136,27 @@ PATH = "current_best_model"
 torch.save(pinn.state_dict(), PATH)
 
 
-x = np.linspace(Xa, X_right_end_domain, 100)
-H0 = 1
-P_diff = solve_iterative(x, H0) 
-
+x = np.linspace(Xa, Xb, 100)
 
 #INFERENCE
 
 P_net = pinn.predict(x)    # entrée normalisée
 
-#Résolution différence finie
+#ANALYTICAL SOLUTION
 
+
+P_analytical = analytical_solution(x,Hb)
 
 #FIGURE FOR INFERENCE RESULT
 plt.figure()
 
 plt.plot(x, P_net,label = "Network prediction ")
-plt.plot(x,P_diff,label = "Finite differences")
+plt.plot(x,P_analytical, label = "Analytical")
 
 plt.legend()
 plt.ylabel('Pressure')
 plt.xlabel('X')
-file_name = f"OUTPUT_{str(activation_hidden)}_{n_hidden_layers}hidden_{n_nodes_per_layer}n_nodes_per_layer_{loss_regularisation_weight}regu_{loss_differential_equation_weight}residual_{loss_boundary_weight}boudary_{loss_P_weight}loss_P_weight_{epochs}epoch_{lr}lr_{n_collocation_points}collocation.png"
+file_name = f"OUTPUT_{str(activation_hidden)}_{n_hidden_layers}hidden_{n_nodes_per_layer}n_nodes_per_layer_{epochs}epoch_{lr}lr_{n_collocation_points}collocation.png"
 plt.savefig(file_name)
 
 

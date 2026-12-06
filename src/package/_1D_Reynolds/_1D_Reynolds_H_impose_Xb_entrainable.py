@@ -20,17 +20,17 @@ dossier = Path("outputs/graphs")
 
 #HYPERPARAMETERS
 n_hidden_layers = 3
-loss_regularisation_weight = 0.05
+loss_regularisation_weight = 0
 loss_differential_equation_weight = 20
 loss_boundary_weight =  10
 loss_P_weight = 0 #Si l'activation de sortie impose P>0, pas besoin
 loss_xb_weight = 30
 n_nodes_per_layer = 30
 activation_hidden = nn.Tanh()
-activation_output = nn.Softplus() #Softplus assure P>0 en sortie, plus besoin de loss sur le critère P<0
+activation_output = nn.Identity() #si on a Softplus, alors on assure P>0 en sortie, plus besoin de loss sur le critère P<0
 
 #TRAINING PARAMETERS
-epochs = 4000
+epochs = 2000
 lr = 1e-3
 
 #LOSS FUNCTIONS
@@ -53,7 +53,7 @@ def H_function(model,X): #the fluid's height (adimensionalised)
 def loss_negative_pressure(model, X):
     loss = torch.zeros((), device=DEVICE)
 
-    P = model(X)
+    P = model(X)[:,0]
     negative_index = P<0
 
     if len(P[negative_index]):
@@ -102,7 +102,7 @@ def boundary_condition_loss_function_xb(model):
     P_xb = model(X)
     loss += torch.mean(P_xb**2)
 
-    dP_dx_xb = torch.autograd.grad(P_xb,X, grad_outputs=torch.ones_like(P_xb), create_graph=True)[0]
+    dP_dx_xb = torch.autograd.grad(P_xb,X, grad_outputs=torch.ones_like(P_xb), create_graph=True)[0] #observation, pas vérité générale, attention pas utilisable en 2D car dp/dx pas nul à cette frontière de cavitation, La frontière est pas pour x = cst
     loss += torch.mean(dP_dx_xb**2)
     return loss
 
@@ -143,7 +143,7 @@ pinn = Pinns_Reynolds(input_dim=1,output_dim=1,
 
 # CONSTANTS 
 Xa = -5
-Xb  = 5
+Xb  = 2
 H0 = 1
 
 #BOUNDARY CONDITIONS
@@ -159,7 +159,7 @@ boundary_conditions_derivatives = X_bound_deriv,P_bound_deriv
 #COLLOCATION POINTS
 #rajouter seed 
 
-n_collocation_points = 30
+n_collocation_points = 50
 X_collocation = (Xa+(Xb-Xa)*torch.rand(n_collocation_points)).view(-1,1).requires_grad_(True).to(DEVICE)
 
 #VISUALIZATION

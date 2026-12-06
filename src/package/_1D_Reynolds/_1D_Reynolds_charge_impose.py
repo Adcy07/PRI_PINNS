@@ -82,7 +82,9 @@ def boundary_condition_loss_function(model, boundary_conditions, boundary_condit
     if len(x_bc) > 0:
         x_bc = torch.as_tensor(x_bc, dtype=torch.float32, device=DEVICE).reshape(-1, 1)
         p_bc = torch.as_tensor(p_bc, dtype=torch.float32, device=DEVICE).reshape(-1, 1)
+        print(model(x_bc) - p_bc)
         loss = loss + torch.mean((model(x_bc) - p_bc) ** 2)
+
 
     # Conditions sur dp/dx
     x_d, dp_bc = boundary_conditions_first_derivative
@@ -159,7 +161,7 @@ boundary_conditions_derivatives = X_bound_deriv,P_bound_deriv
 #COLLOCATION POINTS
 #rajouter seed 
 
-n_collocation_points = 30
+n_collocation_points = 300
 X_collocation = (Xa+(Xb-Xa)*torch.rand(n_collocation_points)).view(-1,1).requires_grad_(True).to(DEVICE)
 
 #VISUALIZATION
