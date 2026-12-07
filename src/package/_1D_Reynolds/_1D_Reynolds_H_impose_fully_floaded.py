@@ -39,17 +39,16 @@ def loss_regularisation_function(model: nn.Module):
             reg = reg + torch.sum(p.pow(2))
     return reg
 
+def loss_negative_pressure(model, X):
+    P = model(X)[:, 0]
+    return torch.mean(torch.relu(-P)**2) #On garde que les parties négatives
+
 
 def H_function(model,X): #the fluid's height (adimensionalised)
     global H0 
     H = H0 + (X**2)/2
 
     return H
-
-def loss_negative_pressure(model, X):
-    P = model(X)[:, 0]
-    return torch.mean(torch.relu(-P)**2) #On garde que les parties négatives
-
 
 def physics_loss_function(model, X):
     P = model(X)
@@ -80,7 +79,8 @@ def boundary_condition_loss_function(model, boundary_conditions, boundary_condit
 loss_residual = physics_loss_function
 loss_regularisation = loss_regularisation_function 
 loss_boundary = boundary_condition_loss_function
-loss_P_penalization_function = loss_negative_pressure
+loss_P = loss_negative_pressure
+
 
 #NETWORK CREATION
 #NETWORK CREATION
@@ -92,8 +92,8 @@ pinn = Pinns_Reynolds(input_dim=1,output_dim=1,
                           lr= lr,
                           loss_boundary = loss_boundary,
                           activation_hidden_layer=activation_hidden,
-                          loss_P = loss_P_penalization_function,
-                          alpha = alpha
+                          alpha = alpha,
+                          loss_P=loss_P
                           )
 
 
