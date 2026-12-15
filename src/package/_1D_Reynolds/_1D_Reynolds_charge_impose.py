@@ -104,7 +104,7 @@ def loss_integral_function(model, X):
     delta_X = X[:len(X)-1]-X[1:len(X)]
     Pk = P[:len(P)-1]
     Pk_plus_1 = P[1:len(P)]
-    trapezoid_surface = delta_X(Pk + (Pk_plus_1-Pk)/2)
+    trapezoid_surface = delta_X*(Pk + (Pk_plus_1-Pk)/2)
     residual = torch.sum(trapezoid_surface)/charge
 
     return residual
