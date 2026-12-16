@@ -20,21 +20,21 @@ dossier = Path("outputs/graphs")
 
 #HYPERPARAMETERS
 n_hidden_layers = 3
-n_nodes_per_layer = 20
-loss_reynolds_weight_init = 1
+n_nodes_per_layer = 30
+loss_reynolds_weight_init = 10
 loss_boundary_weight_init = 1
 loss_void_weight_init = 1
 activation_hidden = nn.Tanh()
 
 
 #TRAINING PARAMETERS
-epochs = 20000
+epochs = 5000
 lr = 1e-3
 
 #FILM THICKNESS FUNCTION
 
 def H_function(X): #the fluid's height (adimensionalised)
-    H = H0 + (X**2)/2
+    H = H0 + (X**2)*0.5
     return H
 
 #LOSS FUNCTIONS
@@ -48,12 +48,10 @@ def loss_reynolds_equation(model, X, norm):
     H = H_function(X) #la normalisation n'est pas faite sur celle ci !
 
     dP_dX = torch.autograd.grad(P, X, grad_outputs=torch.ones_like(P), create_graph=True)[0]
-    left_hand_side = torch.autograd.grad(dP_dX*H**3, X, grad_outputs=torch.ones_like(dP_dX*H**3), create_graph=True)[0]
-    righ_hand_side  = torch.autograd.grad((1-Theta)*H, X, grad_outputs=torch.ones_like(H*(1-Theta)), create_graph=True)[0]
+    left_hand_side = torch.autograd.grad(dP_dX*H**3, X, grad_outputs=torch.ones_like(X), create_graph=True)[0]
+    righ_hand_side  = torch.autograd.grad((1-Theta)*H, X, grad_outputs=torch.ones_like(X), create_graph=True)[0]
 
-    residual  = left_hand_side - righ_hand_side
-
- 
+    residual  = (left_hand_side - righ_hand_side)
 
     return torch.mean(residual**2)
 
@@ -62,16 +60,15 @@ def loss_void(model, X, norm):
 
     output = model(X,norm) # evaluate at collocation points
 
-    P = output[:,0].unsqueeze(1)
+    P = (output[:,0].unsqueeze(1))/(output[:,0].unsqueeze(1).max())
     Theta = output[:,1].unsqueeze(1)  
 
-
-    residual_void = P + Theta - torch.sqrt(P**2 + Theta**2 )
+    residual_void = P + Theta - torch.sqrt(P**2 + Theta**2+ 1e-19)
     
     return torch.mean(residual_void**2)
 
 
-def loss_boundary_conditions(model, boundary_conditions,norm):
+def loss_boundary_conditions(model, boundary_conditions,boundary_conditions_first_derivative,norm):
 
     loss = torch.zeros((), device=DEVICE)
 
@@ -93,9 +90,19 @@ def loss_boundary_conditions(model, boundary_conditions,norm):
         p_bc = torch.as_tensor(p_bc, dtype=torch.float32, device=DEVICE).reshape(-1, 1)
         
         p_network_bc = model(x_p_bc,norm)[:,0].unsqueeze(1) 
-
         
         loss = loss + torch.mean((p_network_bc - p_bc) ** 2) 
+
+    # Conditions sur dp/dx
+    x_d, dp_bc = boundary_conditions_first_derivative
+
+    if len(x_d) > 0:
+            
+            x_d = torch.as_tensor(x_d, dtype=torch.float32, device=DEVICE).reshape(-1, 1).requires_grad_(True)
+            dp_bc = torch.as_tensor(dp_bc, dtype=torch.float32, device=DEVICE).reshape(-1, 1)
+            p_d = model(x_d,norm)
+            dp_dx = torch.autograd.grad(p_d, x_d, grad_outputs=torch.ones_like(p_d), create_graph=True)[0]
+            loss = loss + torch.mean((dp_dx - dp_bc) ** 2)
 
     return loss
 
@@ -141,9 +148,14 @@ P_bound = np.array([0,0])
 Theta_bound = np.array([theta_X_left]) 
 boundary_conditions = X_Theta_bound,Theta_bound,X_P_bound,P_bound
 
+
+X_bound_deriv = np.array([X_left])#normalisation, ici inutile car en 0
+P_bound_deriv = np.array([0]) #normalisation
+boundary_conditions_first_derivative = X_bound_deriv,P_bound_deriv
+
 #COLLOCATION POINTS
 
-densite_collocation = 20 #en point par unité d'abcisse X 
+densite_collocation = 40 #en point par unité d'abcisse X 
 n_collocation_points = int((X_right-X_left)*densite_collocation)
 
 #VISUALIZATION
@@ -151,7 +163,7 @@ visualization = np.linspace(X_left,X_right,100)
 
 
 #TRAINING AND COMPUTING THE LOSS
-losses = pinn.fit(boundary_conditions,densite_collocation,X_left, X_right,visualization) 
+losses = pinn.fit(boundary_conditions,boundary_conditions_first_derivative,densite_collocation,X_left, X_right,visualization) 
 
 #SAUVEGARDE DES POIDS DU MODELE
 PATH = "current_best_model"

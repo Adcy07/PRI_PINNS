@@ -100,10 +100,10 @@ def boundary_condition_loss_function_xb(model):
     loss = torch.zeros((), device=DEVICE)
     X = model.Xb.reshape(1, 1) 
     P_xb = model(X)
-    loss += torch.mean(P_xb**2)
+    loss += torch.mean(P_xb**2-0)
 
     dP_dx_xb = torch.autograd.grad(P_xb,X, grad_outputs=torch.ones_like(P_xb), create_graph=True)[0] #observation, pas vérité générale, attention pas utilisable en 2D car dp/dx pas nul à cette frontière de cavitation, La frontière est pas pour x = cst
-    loss += torch.mean(dP_dx_xb**2)
+    loss += torch.mean(dP_dx_xb**2-0)
     return loss
 
 #def analytical_solution_1D()
